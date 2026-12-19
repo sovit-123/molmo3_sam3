@@ -1,0 +1,15 @@
+# Python 3.13. Install CUDA PyTorch and Meta SAM 3 as shown in the README.
+transformers==5.27.0
+accelerate==1.16.0
+huggingface-hub>=2.4,<3
+gradio>=6.33,<7
+numpy>=2.1,<3
+pillow>=11,<14
+opencv-python-headless>=4.11,<5
+
+# Additional imports used by Meta's image model and interactive predictor.
+setuptools>=69,<81
+einops
+pycocotools
+psutil
+scikit-image
