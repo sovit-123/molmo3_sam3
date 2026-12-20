@@ -17,7 +17,7 @@ def release_memory():
     torch.cuda.empty_cache()
 
 
-def run(image, concept, text_only, gpu_gib, progress=gr.Progress()):
+def run(image, concept, text_only, gpu_gib, show_points=True, progress=gr.Progress()):
     if image is None:
         raise gr.Error("Upload an image first.")
     concept = (concept or "").strip()
@@ -61,7 +61,7 @@ def run(image, concept, text_only, gpu_gib, progress=gr.Progress()):
         if not text_only:
             count = "1 point" if len(points) == 1 else f"{len(points)} points"
             status = f"{count} · {status}"
-    result = (*render(image, masks, points), status)
+    result = (*render(image, masks, points if show_points else ()), status)
     unchanged = (gr.skip(),) * 3
     return unchanged + result if text_only else result + unchanged
 
@@ -89,6 +89,7 @@ def build_app():
             with gr.Column():
                 concept = gr.Textbox(label="Object", placeholder="e.g. cat, red cars, all the chairs")
                 text_only = gr.Checkbox(label="Use SAM 3 text only", value=False)
+                show_points = gr.Checkbox(label="Show Molmo 3 points", value=True)
                 budget = gr.Slider(
                     2, 10, step=1, value=6, label="Molmo 3 GPU budget (GiB)",
                     info="Lower values offload more weights to CPU. Start at 6 on an 8 GB GPU.",
@@ -97,14 +98,17 @@ def build_app():
         with gr.Row():
             outputs = result_panel("Molmo 3 points → SAM 3") + result_panel("SAM 3 text")
 
-        text_only.change(lambda enabled: gr.update(visible=not enabled), text_only, budget, queue=False)
+        text_only.change(
+            lambda enabled: (gr.update(visible=not enabled), gr.update(visible=not enabled)),
+            text_only, [show_points, budget], queue=False,
+        )
         # Serialize resets with inference so an edited input cannot keep an old result.
         gr.on(
             [image.change, concept.change], lambda: [None] * len(outputs), outputs=outputs,
             concurrency_id="segment", concurrency_limit=1, show_progress="hidden",
         )
         button.click(
-            run, [image, concept, text_only, budget], outputs,
+            run, [image, concept, text_only, budget, show_points], outputs,
             concurrency_id="segment", concurrency_limit=1, show_progress="minimal",
         )
     return demo

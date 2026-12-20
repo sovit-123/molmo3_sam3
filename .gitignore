@@ -38,3 +38,4 @@ venv/
 .codex/
 .agents/
 .aws/
+NOTES.md
