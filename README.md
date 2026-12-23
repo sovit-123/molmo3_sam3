@@ -2,7 +2,7 @@
 
 Can a point pick out an object better than its name? This local Gradio app lets you try both on the same photo.
 
-Upload an image and enter a short phrase such as `red car` or `all the chairs`. Click **Segment image**. The app asks [Molmo 3 4B](https://huggingface.co/allenai/Molmo3-4B) to point to the objects, then sends the clicks to [SAM 3](https://github.com/facebookresearch/sam3). White rings show where Molmo pointed.
+Upload an image and enter a short phrase such as `red car` or `all the chairs`. Click **Segment image**. The app asks [Molmo 3 4B](https://huggingface.co/allenai/Molmo3-4B) to point to the objects, then sends the clicks to [SAM 3](https://github.com/facebookresearch/sam3). Uncheck **Show Molmo 3 points** before running to hide the white rings. SAM still receives the same clicks.
 
 Turn on **Use SAM 3 text only** and click **Segment image** again. SAM receives the original phrase directly. Both results stay side by side until you change the image or phrase. Expand **Combined binary mask** below either result to download a full-resolution black-and-white PNG.
 
@@ -38,13 +38,28 @@ python app.py
 
 Open the local URL printed by Gradio, usually [http://127.0.0.1:7860](http://127.0.0.1:7860). Each model downloads from Hugging Face the first time you use it. Text-only mode skips Molmo entirely.
 
-## Running on an 8 GB GPU
+## GPU memory
 
-Start with the **Molmo 3 GPU budget** at 6 GiB. The app passes `max_memory={0: "6GiB", "cpu": "12GiB"}` to Transformers with automatic device placement. Lower the slider to move more weights to system RAM. [Accelerate uses this budget for model placement](https://huggingface.co/docs/accelerate/en/concept_guides/big_model_inference), and generation needs extra memory.
+The app checks the first GPU at startup and rounds its reported capacity to the nearest GiB. You can change **Low VRAM mode** on any GPU.
 
-The app runs one request at a time. It keeps just the point coordinates between stages and releases Molmo before loading SAM on the GPU. Reloading weights from the local cache on each run takes time, but lets each model use the GPU separately.
+| GPU | Low VRAM mode by default | Molmo GPU budget | Molmo CPU budget |
+| --- | --- | ---: | ---: |
+| 8 GB | On | 6 GiB | 12 GiB |
+| 10 GB | On | 8 GiB | 12 GiB |
+| 12 GB | On | 10 GiB | 12 GiB |
+| 16 GB or more | Off | Full model on GPU | — |
 
-On an 8 GB RTX 5050 Laptop GPU, a 1280 × 853 cat photo gave these peak PyTorch allocations. Actual usage depends on the image and prompt.
+**Low VRAM mode** loads one model at a time. The app keeps the point coordinates, releases Molmo before loading SAM and releases SAM after segmentation. This takes longer because each run reloads the weights from the local Hugging Face cache.
+
+Use the two Molmo sliders to set the GPU and CPU weight budgets. For example, on an 8 GB card the app passes `max_memory={0: "6GiB", "cpu": "12GiB"}` to Transformers. Lowering the GPU budget moves more weights to system RAM, so leave enough room in the CPU budget. [Accelerate uses these limits for weight placement](https://huggingface.co/docs/accelerate/en/concept_guides/big_model_inference). Generation and image processing need additional memory. SAM runs on the GPU in both modes and ignores the sliders.
+
+**Standard mode** loads each model on first use and keeps it on the GPU between requests. Text-only runs use SAM without loading Molmo. Switching memory modes clears cached models. The app processes one request at a time.
+
+Other applications and large images can leave too little free VRAM even on a 16 GB card. If standard mode runs out of GPU memory, the app clears the models and retries once in low VRAM mode. A successful retry turns on the checkbox. If the retry also fails, enable low VRAM mode manually and try a smaller image or lower Molmo GPU budget.
+
+### Example memory use
+
+On an 8 GB RTX 5050 Laptop GPU, a 1280 × 853 cat photo gave these peak PyTorch allocations with sequential loading. Actual usage depends on the image and prompt.
 
 | Stage | Peak allocated |
 | --- | ---: |
@@ -52,7 +67,7 @@ On an 8 GB RTX 5050 Laptop GPU, a 1280 × 853 cat photo gave these peak PyTorch 
 | SAM 3 with one point | 4,611 MiB |
 | SAM 3 with text | 5,063 MiB |
 
-If Molmo runs out of memory, try 5 GiB. If SAM runs out, close other GPU workloads or use a smaller image. The slider only affects Molmo.
+If Molmo runs out of memory, try 5 GiB. If SAM runs out, close other GPU workloads or use a smaller image.
 
 ## How the prompts work
 

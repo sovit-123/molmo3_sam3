@@ -6,18 +6,29 @@ MODEL_ID = "allenai/Molmo3-4B"
 REVISION = "820a65da1a4174c20f04a7dbbea1c6ccccd8451a"
 
 
-def point_to(image, concept, gpu_gib):
-    """Return plain (x, y) pairs in original-image pixels, without retaining the model."""
+def load_molmo(gpu_gib=None, cpu_gib=12):
+    """Load on GPU 0, or let Accelerate split the weights for low VRAM mode."""
     from transformers import AutoModelForImageTextToText, AutoProcessor
 
+    placement = {"device_map": {"": 0}}
+    if gpu_gib is not None:
+        placement = {
+            "device_map": "auto",
+            "max_memory": {0: f"{int(gpu_gib)}GiB", "cpu": f"{int(cpu_gib)}GiB"},
+        }
     processor = AutoProcessor.from_pretrained(MODEL_ID, revision=REVISION)
     model = AutoModelForImageTextToText.from_pretrained(
         MODEL_ID,
         revision=REVISION,
         dtype=torch.bfloat16,
-        device_map="auto",
-        max_memory={0: f"{int(gpu_gib)}GiB", "cpu": "12GiB"},
+        **placement,
     ).eval()
+    return processor, model
+
+
+def point_to(image, concept, gpu_gib=6, cpu_gib=12, *, molmo=None):
+    """Return plain (x, y) pairs in original-image pixels."""
+    processor, model = molmo if molmo is not None else load_molmo(gpu_gib, cpu_gib)
     messages = [{
         "role": "user",
         "content": [

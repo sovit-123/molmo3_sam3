@@ -32,7 +32,19 @@ def _point_masks(model, state, points):
     return kept
 
 
-def segment(image, *, points=None, text=None):
+def load_sam(interactive=True):
+    """An interactive model handles both text and clicks."""
+    from sam3.model_builder import build_sam3_image_model
+
+    # Meta's tracker enters autocast in its constructor. Isolate it from Gradio's workers.
+    with ThreadPoolExecutor(max_workers=1) as loader:
+        return loader.submit(
+            build_sam3_image_model, device="cuda", load_from_HF=True,
+            enable_inst_interactivity=interactive,
+        ).result()
+
+
+def segment(image, *, points=None, text=None, model=None):
     """Return a list of full-resolution boolean masks on the CPU."""
     if (points is None) == (text is None):
         raise ValueError("Supply either points or text.")
@@ -40,14 +52,9 @@ def segment(image, *, points=None, text=None):
         return []
 
     from sam3.model.sam3_image_processor import Sam3Processor
-    from sam3.model_builder import build_sam3_image_model
 
-    # Meta's tracker enters autocast in its constructor. Isolate it from Gradio's workers.
-    with ThreadPoolExecutor(max_workers=1) as loader:
-        model = loader.submit(
-            build_sam3_image_model, device="cuda", load_from_HF=True,
-            enable_inst_interactivity=points is not None,
-        ).result()
+    if model is None:
+        model = load_sam(interactive=points is not None)
 
     with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
         processor = Sam3Processor(model, confidence_threshold=0.5)
