@@ -6,10 +6,10 @@ import numpy as np
 import torch
 
 
-def _point_masks(model, state, points):
+def _point_masks(model, state, points, *, low_vram=False):
     candidates = []
     for point in points:
-        masks, scores, _ = model.predict_inst(
+        masks, scores, logits = model.predict_inst(
             state,
             point_coords=np.asarray([point], dtype=np.float32),
             point_labels=np.array([1], dtype=np.int32),
@@ -19,6 +19,9 @@ def _point_masks(model, state, points):
         mask = masks[best].astype(bool)
         if mask.any():
             candidates.append((float(scores[best]), mask))
+        if low_vram:
+            # Drop all proposals before allocating the next click's masks.
+            del masks, scores, logits, mask
 
     # Two clicks can land on the same object. Prefer the higher predicted IoU.
     kept = []
@@ -53,13 +56,19 @@ def segment(image, *, points=None, text=None, model=None):
 
     from sam3.model.sam3_image_processor import Sam3Processor
 
-    if model is None:
+    low_vram = model is None
+    if low_vram:
         model = load_sam(interactive=points is not None)
 
-    with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
-        processor = Sam3Processor(model, confidence_threshold=0.5)
-        state = processor.set_image(image)
-        if points is not None:
-            return _point_masks(model, state, points)
-        output = processor.set_text_prompt(prompt=text, state=state)
-        return [mask for mask in output["masks"][:, 0].cpu().numpy() if mask.any()]
+    processor = state = output = None
+    try:
+        with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
+            processor = Sam3Processor(model, confidence_threshold=0.5)
+            state = processor.set_image(image)
+            if points is not None:
+                return _point_masks(model, state, points, low_vram=low_vram)
+            output = processor.set_text_prompt(prompt=text, state=state)
+            return [mask for mask in output["masks"][:, 0].cpu().numpy() if mask.any()]
+    finally:
+        if low_vram:
+            del output, state, processor, model

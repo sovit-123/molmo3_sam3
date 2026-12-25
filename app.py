@@ -4,7 +4,7 @@ import gradio as gr
 import torch
 from huggingface_hub.errors import GatedRepoError
 
-from pipeline import clear_models, gpu_capacity, predict
+from pipeline import clear_models, gpu_capacity, predict, trim_cpu_memory
 from render import render
 
 
@@ -44,6 +44,11 @@ def run(
             count = "1 point" if len(points) == 1 else f"{len(points)} points"
             status = f"{count} · {status}"
     result = (*render(image, masks, points if show_points else ()), status)
+    if low_vram or retry_budget is not None:
+        # Release the full-resolution instance masks before returning unused heap pages.
+        del image, masks, points
+        trim_cpu_memory()
+
     unchanged = (gr.skip(),) * 3
     panels = unchanged + result if text_only else result + unchanged
     if retry_budget is not None:
