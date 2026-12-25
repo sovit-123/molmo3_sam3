@@ -36,22 +36,30 @@ def point_to(image, concept, gpu_gib=6, cpu_gib=12, *, molmo=None):
             {"type": "text", "text": f"Point to {concept}"},
         ],
     }]
-    inputs = processor.apply_chat_template(
-        messages, add_generation_prompt=True, tokenize=True,
-        return_dict=True, return_tensors="pt",
-    ).to(model.device)
-    with torch.inference_mode():
-        output = model.generate(
-            **inputs, max_new_tokens=1024, do_sample=False, return_dict_in_generate=True
-        )
-        ids = output.sequences[:, inputs["input_ids"].shape[1]:]
-        elements = processor.post_process_grounding(
-            ids, output.grounding, inputs, target_sizes=[[(image.height, image.width)]]
-        )[0]
+    inputs = output = ids = None
+    try:
+        inputs = processor.apply_chat_template(
+            messages, add_generation_prompt=True, tokenize=True,
+            return_dict=True, return_tensors="pt",
+        ).to(model.device)
+        with torch.inference_mode():
+            output = model.generate(
+                **inputs, max_new_tokens=1024, do_sample=False, return_dict_in_generate=True
+            )
+            ids = output.sequences[:, inputs["input_ids"].shape[1]:]
+            elements = processor.post_process_grounding(
+                ids, output.grounding, inputs, target_sizes=[[(image.height, image.width)]]
+            )[0]
+    finally:
+        if molmo is None:
+            del model, processor, inputs, output, ids, messages
 
-    return [
+    points = [
         (x, y)
         for element in elements if element["type"] == "points"
         for x, y in element["points"].tolist()
         if 0 <= x < image.width and 0 <= y < image.height
     ]
+    if molmo is None:
+        del elements
+    return points

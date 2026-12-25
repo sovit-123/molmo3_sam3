@@ -51,6 +51,8 @@ The app checks the first GPU at startup and rounds its reported capacity to the 
 
 **Low VRAM mode** loads one model at a time. The app keeps the point coordinates, releases Molmo before loading SAM and releases SAM after segmentation. This takes longer because each run reloads the weights from the local Hugging Face cache.
 
+Repeated model loading can leave unused memory in the CPU allocator. On Linux, the app automatically calls `malloc_trim(0)` after rendering each low VRAM result, including successful retries. This lets the allocator return unused RAM to the operating system. The app skips this step if the function is unavailable.
+
 Use the two Molmo sliders to set the GPU and CPU weight budgets. For example, on an 8 GB card the app passes `max_memory={0: "6GiB", "cpu": "12GiB"}` to Transformers. Lowering the GPU budget moves more weights to system RAM, so leave enough room in the CPU budget. [Accelerate uses these limits for weight placement](https://huggingface.co/docs/accelerate/en/concept_guides/big_model_inference). Generation and image processing need additional memory. SAM runs on the GPU in both modes and ignores the sliders.
 
 **Standard mode** loads each model on first use and keeps it on the GPU between requests. Text-only runs use SAM without loading Molmo. Switching memory modes clears cached models. The app processes one request at a time.

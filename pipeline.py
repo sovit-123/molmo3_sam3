@@ -1,6 +1,8 @@
 """Manage model lifetimes for the app's single inference queue."""
 
+import ctypes
 import gc
+import sys
 from functools import cache
 
 import torch
@@ -27,6 +29,17 @@ def clear_models():
     _cached_sam.cache_clear()
     gc.collect()
     torch.cuda.empty_cache()
+
+
+def trim_cpu_memory():
+    """Ask glibc to return unused heap pages after a sequential run."""
+    if sys.platform != "linux":
+        return
+    try:
+        trim = ctypes.CDLL(None)["malloc_trim"]
+    except (AttributeError, OSError):
+        return  # Some Linux systems use a C library without malloc_trim.
+    trim(ctypes.c_size_t(0))
 
 
 def _predict(image, concept, text_only, gpu_gib, cpu_gib, progress):
